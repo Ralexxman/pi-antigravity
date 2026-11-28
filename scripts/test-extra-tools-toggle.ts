@@ -54,7 +54,7 @@ type ToolDefinition = {
   exposure?: string;
 };
 
-function featureDefinitions(env: Record<string, string>): ToolDefinition[] {
+function featureDefinitions(env: Record<string, string | undefined>): ToolDefinition[] {
   const definitions: ToolDefinition[] = [];
   const pi = new Proxy(
     {},
