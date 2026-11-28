@@ -189,9 +189,12 @@ export function antigravityRequestEnvelope(
   const nonGeminiLabel = isNonGemini ? "true" : "false";
 
   const labels: Record<string, string> = {
+    cascade_id: agentId,
     last_step_index: lastStepIndex,
     request_id: `${trajectoryId}-${requestIndex}`,
+    root_cascade_id: agentId,
     trajectory_id: trajectoryId,
+    trajectory_source: "CORTEX_TRAJECTORY_SOURCE_CLI",
     used_claude: claudeLabel,
     used_claude_conservative: claudeLabel,
     used_non_gemini_model: nonGeminiLabel,

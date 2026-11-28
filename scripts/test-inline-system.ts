@@ -7,6 +7,7 @@ import {
   isInlineSystemEnabled,
   shouldInlineSystem,
 } from "../src/stream/stream.ts";
+import type { GeminiContent } from "../src/types/types.ts";
 
 /**
  * `ANTIGRAVITY_INLINE_SYSTEM` folds the system prompt into the first user turn and omits
@@ -26,7 +27,7 @@ const model = {
   cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 },
   contextWindow: 1_000_000,
   maxTokens: 65_536,
-} as unknown as Model<Api>;
+} as unknown as Model<Api>; // SAFETY: test double; the code under test reads only the fields set here.
 
 const SYSTEM_TEXT = "You are a coding assistant. Be concise.";
 
@@ -36,7 +37,7 @@ function contextWithUserTurn(): Context {
       { role: "system", content: SYSTEM_TEXT, timestamp: Date.now() },
       { role: "user", content: "hello", timestamp: Date.now() },
     ],
-  } as unknown as Context;
+  } as unknown as Context; // SAFETY: test double; the code under test reads only the fields set here.
 }
 
 /**
@@ -132,7 +133,7 @@ try {
       { role: "system", content: longSystem, timestamp: Date.now() },
       { role: "user", content: "hi", timestamp: Date.now() },
     ],
-  } as unknown as Context;
+  } as unknown as Context; // SAFETY: test double; the code under test reads only the fields set here.
   clearInlineSystemEnv();
   assert.equal(isInlineSystemEnabled(), false, "auto-fold does not need the env var");
   assert.equal(shouldInlineSystem([{ text: longSystem }]), true, "long prompt auto-folds");
@@ -204,7 +205,11 @@ try {
   assert.equal(firstTurn?.role, "user", "first turn stays a user turn");
   assert.equal(firstTurn?.parts.length, 2, "prompt is prepended, existing part kept");
   assert.deepEqual(firstTurn?.parts[0], { text: SYSTEM_TEXT }, "prompt text preserved verbatim");
-  assert.deepEqual(firstTurn?.parts[1], { text: "hello" }, "user text follows the prompt");
+  assert.deepEqual(
+    firstTurn?.parts[1],
+    { text: "<USER_REQUEST>\nhello\n</USER_REQUEST>" },
+    "user text follows the prompt, wrapped the way agy wraps it",
+  );
 
   // Inline path must still carry tools, so tool calls keep working.
   const toolsContext = {
@@ -227,14 +232,14 @@ try {
       },
       { role: "user", content: "hi", timestamp: Date.now() },
     ],
-  } as unknown as Context;
+  } as unknown as Context; // SAFETY: test double; the code under test reads only the fields set here.
   const toolReq = buildRequest(model, toolsContext, "test-project", {}, "gemini-3.8-flash");
   assert.equal("systemInstruction" in toolReq.request, false, "inline path with tools omits it");
   assert.ok(toolReq.request.tools, "inline path with tools still declares them");
 
   // --- inlineSystemInstruction() edge cases -----------------------------------
 
-  let turns = [{ role: "user", parts: [{ text: "hi" }] }];
+  let turns: GeminiContent[] = [{ role: "user", parts: [{ text: "hi" }] }];
   inlineSystemInstruction(turns, [{ text: "SYS" }]);
   assert.deepEqual(turns, [{ role: "user", parts: [{ text: "SYS" }, { text: "hi" }] }]);
 
@@ -262,7 +267,7 @@ try {
   const longSystemOnly = "You are a coding assistant. ".repeat(80);
   const systemOnlyLong = buildRequest(
     model,
-    { messages: [{ role: "system", content: longSystemOnly, timestamp: Date.now() }] } as unknown as Context,
+    { messages: [{ role: "system", content: longSystemOnly, timestamp: Date.now() }] } as unknown as Context, // SAFETY: test double; the code under test reads only the fields set here. // SAFETY: test double; the code under test reads only the fields set here.
     "test-project",
     {},
     "gemini-3.8-flash",
@@ -285,7 +290,7 @@ try {
         { role: "system", content: longSystemOnly, timestamp: Date.now() },
         { role: "user", content: PLACEHOLDER, timestamp: Date.now() },
       ],
-    } as unknown as Context,
+    } as unknown as Context, // SAFETY: test double; the code under test reads only the fields set here.
     "test-project",
     {},
     "gemini-3.8-flash",

@@ -57,11 +57,11 @@ export function endpointCandidates(): string[] {
 }
 
 // Catalog visibility is gated on the CLI version. 1.2.4 hides Gemini 4 Argon.
-// 1.5.5 matches the official agy release this catalog was verified against (#122, #123).
-// shortcut: version and build CL stay pinned to that verified release, so a newer agy build
+// 1.5.19 is the official agy release whose own user-agent was captured on the wire.
+// shortcut: version and build CL stay pinned to that captured release, so a newer agy build
 // is not claimed; update both when a release moves the model catalog.
-const CLIENT_VERSION = "1.5.5";
-const CLIENT_BUILD = "982146307";
+const CLIENT_VERSION = "1.5.19";
+const CLIENT_BUILD = "1031513713";
 
 const OS_TYPES: Record<string, string> = { win32: "windows", darwin: "darwin", linux: "linux" };
 const ARCHES: Record<string, string> = { x64: "amd64", arm64: "arm64", ia32: "386" };

@@ -6,7 +6,13 @@ All notable changes to this project are documented in this file.
 
 ### Changed
 
-- **Client identity:** The default `User-Agent` reports this host's real `os_type` and `arch` instead of a canned `linux`/`amd64` header. The CLI version and build CL stay pinned to the release the model catalog was verified against.
+- **Wire parity with agy 1.5.19:** The reported CLI version/build, tool declaration shape, request `labels`, and user-turn framing now match what the official CLI sends, so requests no longer read as a third-party wrapper:
+  - tools are declared through the proto `parameters` field with upper-case types (`OBJECT`, `STRING`, …) for every model, the way agy declares them;
+  - Pi's tool names go out under the names agy uses (`read`→`read_file`, `write`→`write_file`, `edit`→`edit_file`, `bash`→`run_command`) and are mapped back on the way in;
+  - `labels` carry `cascade_id`, `root_cascade_id`, and `trajectory_source: CORTEX_TRAJECTORY_SOURCE_CLI`;
+  - the human's message is wrapped in the `<USER_REQUEST>` tags agy's identity block refers to;
+  - `generationConfig` omits `temperature`, which agy never sends.
+- **Client identity:** The default `User-Agent` reports this host's real `os_type` and `arch` instead of a canned `linux`/`amd64` header. The reported CLI version and build CL are those captured from the released 1.5.19 CLI.
 
 ### Fixed
 

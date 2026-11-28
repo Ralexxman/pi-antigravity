@@ -85,6 +85,7 @@ import {
   type GeminiTextPart,
   type StreamChunk,
 } from "../types/types.js";
+import { toAgyToolName, toPiToolName } from "./tool-names.js";
 import {
   antigravityEnv,
   antigravityRequestEnvelope,
@@ -357,7 +358,12 @@ function convertMessagesWithMetadata(
   for (const msg of context.messages) {
     if ((msg.role as string) === "system") continue;
     if (msg.role === "user") {
-      const parts = asTextParts(msg.content);
+      // agy wraps the human's request; its identity block promises exactly these tags.
+      const parts = asTextParts(msg.content).map((part) =>
+        "text" in part && part.text.trim()
+          ? { ...part, text: `<USER_REQUEST>\n${part.text}\n</USER_REQUEST>` }
+          : part,
+      );
       appendTurn(contents, GeminiRole.User, parts);
     } else if (msg.role === "assistant") {
       if (msg.stopReason === "error" || msg.stopReason === "aborted") {
@@ -421,7 +427,7 @@ function convertMessagesWithMetadata(
             else droppedEmptyToolCalls.delete(block.name);
             parts.push({
               functionCall: {
-                name: block.name,
+                name: toAgyToolName(block.name),
                 args: block.arguments ?? {},
                 ...(toolCallIdNeeded(model.id, runtimeModel)
                   ? { id: sanitizeToolCallId(block.id || "", block.name) }
@@ -487,7 +493,7 @@ function convertMessagesWithMetadata(
       } else {
         const part: GeminiFunctionResponsePart = {
           functionResponse: {
-            name: msg.toolName,
+            name: toAgyToolName(msg.toolName),
             response: msg.isError ? { error: responseText } : { output: responseText },
             ...(toolCallIdNeeded(model.id, runtimeModel)
               ? { id: sanitizeToolCallId(msg.toolCallId || "", msg.toolName) }
@@ -912,14 +918,14 @@ const CUSTOM_TOOL_SCHEMA_ALLOW = new Set([
 ]);
 
 function normalizeCustomToolType(value: unknown): unknown {
-  if (typeof value === "string") return value;
+  if (typeof value === "string") return value.toUpperCase();
   if (!Array.isArray(value)) return undefined;
   // JSON Schema union types like ["string","null"] → first non-null scalar type.
   const entries = value as unknown[];
   const scalar = entries.find(
     (entry): entry is string => typeof entry === "string" && entry !== "null",
   );
-  return scalar;
+  return scalar?.toUpperCase();
 }
 
 function normalizeCustomToolSchema(schema: unknown): unknown {
@@ -956,13 +962,11 @@ function normalizeCustomToolSchema(schema: unknown): unknown {
 }
 
 /**
- * Gemini accepts JSON Schema through parametersJsonSchema. Claude and GPT-OSS
- * use Cloud Code Assist's custom-tool bridge, which requires a compatible
- * Draft 2020-12 subset in the legacy parameters field.
+ * agy declares tools in the protobuf `parameters` field: an allowlisted JSON Schema
+ * subset with upper-case proto type names, for every model including Gemini.
  */
 export function convertTools(
   tools: Tool[] | undefined,
-  useLegacyParameters = false,
 ): { functionDeclarations: GeminiFunctionDeclaration[] }[] | undefined {
   if (!tools?.length) return undefined;
 
@@ -981,11 +985,9 @@ export function convertTools(
     const schema = stripMetaSchema(rootObject);
     return [
       {
-        name: tool.name,
+        name: toAgyToolName(tool.name),
         description: tool.description,
-        ...(useLegacyParameters
-          ? { parameters: normalizeCustomToolSchema(schema) }
-          : { parametersJsonSchema: schema }),
+        parameters: normalizeCustomToolSchema(schema),
       },
     ];
   });
@@ -1180,7 +1182,6 @@ export function buildRequest(
   }
 
   const generationConfig: GeminiGenerationConfig = {};
-  if (options.temperature !== undefined) generationConfig.temperature = options.temperature;
   const thinking = getThinkingConfig(runtimeModel, options.reasoning ?? "off");
   if (thinking) generationConfig.thinkingConfig = thinking;
   const maxAllowed = getMaxOutputTokens(model.id, runtimeModel);
@@ -1191,8 +1192,7 @@ export function buildRequest(
   }
   if (Object.keys(generationConfig).length) request.generationConfig = generationConfig;
 
-  const isClaude = model.id.startsWith("claude-") || runtimeModel.startsWith("claude-");
-  const tools = convertTools(declaredTools, isClaude || model.id.startsWith("gpt-oss-"));
+  const tools = convertTools(declaredTools);
   if (tools) {
     request.tools = tools;
   }
@@ -1204,6 +1204,7 @@ export function buildRequest(
     };
   }
 
+  const isClaude = model.id.startsWith("claude-") || runtimeModel.startsWith("claude-");
   const isNonGemini =
     isClaude ||
     model.id.startsWith("gpt-oss-") ||
@@ -1771,7 +1772,7 @@ export async function streamResponse(
         const toolCall: ToolCall = {
           type: "toolCall",
           id: sanitizeToolCallId(rawId, part.functionCall.name),
-          name: part.functionCall.name || "",
+          name: toPiToolName(part.functionCall.name || ""),
           arguments: asToolCallArguments(part.functionCall.args),
           ...(part.thoughtSignature ? { thoughtSignature: part.thoughtSignature } : {}),
         };
