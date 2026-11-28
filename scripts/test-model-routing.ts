@@ -10,6 +10,7 @@ import {
   antigravityHeaders,
   defaultProjectId,
   defaultUserAgent,
+  resolveProjectId,
   stableProjectId,
 } from "../src/client/index.js";
 import { getLastDiagnostics, resetDiagnosticsForTests, setLastError } from "../src/diagnostics/index.js";
@@ -733,6 +734,29 @@ const seedC = stableProjectId("other@example.com");
 assert.equal(seedA, seedB);
 assert.notEqual(seedA, seedC);
 assert.match(seedA, /^[0-9a-f-]{36}$/);
+
+// Project precedence: a project the backend resolved wins over ANTIGRAVITY_PROJECT_ID,
+// which stays a fallback for accounts whose login discovery returned nothing.
+const savedProjectIdEnv = process.env.ANTIGRAVITY_PROJECT_ID;
+try {
+  process.env.ANTIGRAVITY_PROJECT_ID = "project-my-live";
+  assert.equal(
+    resolveProjectId({ token: "t", credentialProjectId: "aicode-consumers" }),
+    "aicode-consumers",
+  );
+  assert.equal(
+    resolveProjectId({
+      token: "t",
+      warmedProject: "warmed-project",
+      credentialProjectId: "aicode-consumers",
+    }),
+    "warmed-project",
+  );
+  assert.equal(resolveProjectId({ token: "t" }), "project-my-live");
+} finally {
+  if (savedProjectIdEnv === undefined) delete process.env.ANTIGRAVITY_PROJECT_ID;
+  else process.env.ANTIGRAVITY_PROJECT_ID = savedProjectIdEnv;
+}
 
 const model = {
   id: "claude-sonnet-4-6",
@@ -1904,11 +1928,14 @@ assert.equal(opusCost?.input, 5);
 assert.equal(opusCost?.output, 25);
 assert.equal(opusCost?.cacheRead, 0.5);
 
-// Wire fingerprint: User-Agent format (pure agy CLI)
-assert.equal(
-  defaultUserAgent(),
-  "antigravity/cli/1.5.5 (aidev_client; os_type=linux; arch=amd64; cl=982146307; auth_method=consumer)",
+// Wire fingerprint: the official CLI shape, reporting this host instead of canned linux.
+const userAgent = defaultUserAgent();
+assert.match(
+  userAgent,
+  /^antigravity\/cli\/\d+\.\d+\.\d+ \(aidev_client; os_type=[a-z0-9]+; arch=[a-z0-9]+; cl=\d+; auth_method=consumer\)$/,
 );
+if (process.platform !== "linux") assert.ok(!/os_type=linux/.test(userAgent));
+if (process.platform === "win32") assert.match(userAgent, /os_type=windows/);
 
 // Wire fingerprint: Headers hygiene & environment isolation
 const savedUserAgent = process.env.ANTIGRAVITY_USER_AGENT;

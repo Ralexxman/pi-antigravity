@@ -4,6 +4,15 @@ All notable changes to this project are documented in this file.
 
 ## [Unreleased]
 
+### Changed
+
+- **Client identity:** The default `User-Agent` reports this host's real `os_type` and `arch` instead of a canned `linux`/`amd64` header. The CLI version and build CL stay pinned to the release the model catalog was verified against.
+
+### Fixed
+
+- **Project override precedence:** A project resolved by `loadCodeAssist` or cached on the credential now wins over `ANTIGRAVITY_PROJECT_ID`, which stays a fallback. A stale value no longer replaces the backend project for discovery or generation.
+- **Suspension message:** A Terms of Service `403` now includes the appeal form from `metadata.appeal_url` when Google sends one.
+
 ## [0.16.0] - 2026-11-27
 
 ### Added

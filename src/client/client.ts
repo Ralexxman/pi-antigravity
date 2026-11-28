@@ -56,14 +56,24 @@ export function endpointCandidates(): string[] {
   return explicit ? [assertSafeApiBaseUrl(explicit)] : ENDPOINT_FALLBACKS;
 }
 
-// Catalog visibility is gated on this version. 1.2.4 hides Gemini 4 Argon.
-// 1.5.5 matches the current official agy CLI release (#122, #123).
-const DEFAULT_USER_AGENT =
-  "antigravity/cli/1.5.5 (aidev_client; os_type=linux; arch=amd64; cl=982146307; auth_method=consumer)";
+// Catalog visibility is gated on the CLI version. 1.2.4 hides Gemini 4 Argon.
+// 1.5.5 matches the official agy release this catalog was verified against (#122, #123).
+// shortcut: version and build CL stay pinned to that verified release, so a newer agy build
+// is not claimed; update both when a release moves the model catalog.
+const CLIENT_VERSION = "1.5.5";
+const CLIENT_BUILD = "982146307";
 
-/** Default User-Agent matching pure Antigravity CLI wire fingerprint. */
+const OS_TYPES: Record<string, string> = { win32: "windows", darwin: "darwin", linux: "linux" };
+const ARCHES: Record<string, string> = { x64: "amd64", arm64: "arm64", ia32: "386" };
+
+/**
+ * User-Agent in the official CLI shape, reporting the host it actually runs on.
+ * Claiming another OS and CPU is the part that reads as a wrapper, so it stays real.
+ */
 export function defaultUserAgent(): string {
-  return DEFAULT_USER_AGENT;
+  const os = OS_TYPES[process.platform] ?? process.platform;
+  const arch = ARCHES[process.arch] ?? process.arch;
+  return `antigravity/cli/${CLIENT_VERSION} (aidev_client; os_type=${os}; arch=${arch}; cl=${CLIENT_BUILD}; auth_method=consumer)`;
 }
 
 /** HTTP headers for Antigravity API requests matching CLI wire traffic. */
@@ -638,10 +648,13 @@ export function resolveProjectId(opts: {
   email?: string;
   warmedProject?: string | null;
 }): string {
+  // The project the backend resolved is the only value Google attributes quota and
+  // policy to. ANTIGRAVITY_PROJECT_ID stays a fallback for accounts whose login
+  // discovery returned nothing, not a silent replacement for a resolved project.
   return (
-    antigravityEnv("PROJECT_ID")?.trim() ||
     opts.warmedProject ||
     opts.credentialProjectId ||
+    antigravityEnv("PROJECT_ID")?.trim() ||
     defaultProjectId(opts.email || "antigravity-default")
   );
 }
