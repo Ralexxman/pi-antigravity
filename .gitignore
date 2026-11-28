@@ -16,3 +16,6 @@ scripts/probe-results.json
 scripts/probe-tier-results.json
 scripts/smoke-all-models-results.json
 *.tgz
+
+# Project-local LLM Wiki vault (generated, personal notes)
+.llm-wiki/
