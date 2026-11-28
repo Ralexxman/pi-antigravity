@@ -18,6 +18,10 @@ All notable changes to this project are documented in this file.
 
 - **Project override precedence:** A project resolved by `loadCodeAssist` or cached on the credential now wins over `ANTIGRAVITY_PROJECT_ID`, which stays a fallback. A stale value no longer replaces the backend project for discovery or generation.
 - **Suspension message:** A Terms of Service `403` now includes the appeal form from `metadata.appeal_url` when Google sends one.
+- **Abandoned stream on failure:** A stream that fails mid-body now cancels its reader instead of walking away from it, so the upstream socket stops generating and the stall watchdog is cleared. The buffer that collects non-SSE lines is bounded too, so a proxy preamble or an HTML error page can no longer grow it for the life of the stream.
+- **Token endpoints can no longer hang:** OAuth token exchange, refresh, and the userinfo lookup carry a 30 s deadline, so a stalled socket fails with a timeout instead of blocking every request that waits on credentials.
+- **Model probe failures are no longer cached:** A failed `fetchAvailableModels` probe is no longer stored in the 30-minute cache, so a recovered session finds its model again without a restart.
+- **Usage request timeout:** `/antigravity.usage` gives up after 30 s instead of hanging on a silent socket.
 
 ## [0.16.0] - 2026-11-27
 

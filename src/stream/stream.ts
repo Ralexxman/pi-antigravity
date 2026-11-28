@@ -1541,8 +1541,8 @@ function stallError(stallMs: number): Error {
 /**
  * Guard a response body against mid-stream stalls while retaining caller
  * cancellation until the body finishes or is cancelled. The wrapper reads only
- * when its consumer pulls, preserving backpressure; its timer is unref'd so an
- * armed deadline cannot keep the process alive.
+ * when its consumer pulls, preserving backpressure; its timer is cleared as soon
+ * as the body finishes or is cancelled.
  */
 function guardResponseBody(
   response: Response,
@@ -1681,7 +1681,10 @@ export async function streamResponse(
   const consumeStray = (line: string) => {
     const trimmed = line.trim();
     if (!trimmed || trimmed.startsWith(":")) return;
+    // A proxy preamble or an HTML error page arrives as plain lines; keep only the
+    // tail so this buffer cannot grow without limit across a long stream.
     stray = stray ? `${stray}\n${trimmed}` : trimmed;
+    if (stray.length > 16_384) stray = stray.slice(-4_096);
     const start = stray.indexOf("{");
     if (start < 0) return;
     let parsed: unknown;
@@ -1846,31 +1849,38 @@ export async function streamResponse(
     currentBlock = null;
   };
 
-  while (true) {
-    const result = await reader.read();
-    if (result.done) break;
-    if (!(result.value instanceof Uint8Array)) continue;
-    buffer += decoder.decode(result.value, { stream: true });
+  try {
+    while (true) {
+      const result = await reader.read();
+      if (result.done) break;
+      if (!(result.value instanceof Uint8Array)) continue;
+      buffer += decoder.decode(result.value, { stream: true });
 
-    let newlineIdx: number;
-    while ((newlineIdx = buffer.indexOf("\n", scanStart)) !== -1) {
-      const line = buffer.slice(scanStart, newlineIdx);
-      scanStart = newlineIdx + 1;
-      handleLine(line.replace(/\r$/, ""));
+      let newlineIdx: number;
+      while ((newlineIdx = buffer.indexOf("\n", scanStart)) !== -1) {
+        const line = buffer.slice(scanStart, newlineIdx);
+        scanStart = newlineIdx + 1;
+        handleLine(line.replace(/\r$/, ""));
+      }
+
+      if (scanStart > 0) {
+        buffer = buffer.slice(scanStart);
+        scanStart = 0;
+      }
     }
 
-    if (scanStart > 0) {
-      buffer = buffer.slice(scanStart);
-      scanStart = 0;
+    buffer += decoder.decode();
+    if (buffer.length > 0) handleLine(buffer.replace(/\r$/, ""));
+    if (!sawFinishReason) {
+      throw new Error(
+        "Antigravity stream ended without a finish reason; the response was terminated before completion.",
+      );
     }
-  }
-
-  buffer += decoder.decode();
-  if (buffer.length > 0) handleLine(buffer.replace(/\r$/, ""));
-  if (!sawFinishReason) {
-    throw new Error(
-      "Antigravity stream ended without a finish reason; the response was terminated before completion.",
-    );
+  } catch (error) {
+    // Cancel before rethrowing: an abandoned reader keeps the upstream socket
+    // generating and leaves the guard's stall timer armed.
+    await reader.cancel(error).catch(() => undefined);
+    throw error;
   }
 
   finishCurrent();

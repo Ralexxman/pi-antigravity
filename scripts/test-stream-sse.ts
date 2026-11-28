@@ -180,6 +180,28 @@ async function main() {
   });
   await rejects(run([unfinished]), /terminated before completion/);
 
+  // An error must cancel the reader, not abandon it: an abandoned reader keeps the
+  // upstream socket generating and leaves the stall watchdog armed.
+  let upstreamCancelled = false;
+  const encoder = new TextEncoder();
+  const stuck = new Response(
+    new ReadableStream<Uint8Array>({
+      pull(controller) {
+        controller.enqueue(encoder.encode(sse({ error: { code: 429, message: "quota" } })));
+        // Stay open after the error chunk so only an explicit cancel ends the body.
+        return new Promise<void>(() => {});
+      },
+      cancel() {
+        upstreamCancelled = true;
+      },
+    }),
+  );
+  await rejects(
+    streamResponse(stuck, createAssistantMessageEventStream(), makeOutput()),
+    /quota|429/i,
+  );
+  assert(upstreamCancelled, "a failed stream must cancel its reader");
+
   console.log(`stream SSE: ${sizes.length} chunk-boundary cases passed`);
 }
 
