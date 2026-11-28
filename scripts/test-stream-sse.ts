@@ -43,6 +43,8 @@ function makeOutput(): AssistantMessage {
   return {
     role: "assistant",
     content: [],
+    // SAFETY: `api` is a branded literal union that no test string satisfies. Every
+    // assertion in this file reads content, stopReason and usage; `api` is never dispatched on.
     api: "antigravity" as unknown as AssistantMessage["api"],
     provider: "antigravity",
     model: "gemini-3.7-flash",

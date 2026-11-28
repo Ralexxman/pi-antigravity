@@ -105,6 +105,8 @@ try {
       return undefined;
     },
     signal: callbackAbort.signal,
+  // SAFETY: the stub covers the callbacks loginAntigravity actually invokes on the happy
+  // path; the required onPrompt/onSelect/onDeviceCode members are never reached here.
   } as unknown as OAuthLoginCallbacks);
   assert.equal(credentials.access, "new-access");
   assert.equal(credentials.email, "oauth-test@example.com");
