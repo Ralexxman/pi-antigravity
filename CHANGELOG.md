@@ -6,6 +6,7 @@ All notable changes to this project are documented in this file.
 
 ### Changed
 
+- **undici 8.13.1:** The pinned proxy runtime moves from 8.12.4 to 8.13.1 for the proxy-agent SOCKS5 credential decoding, the aborted-request pool cleanup, and the pipeline abort when a response body is dropped early (upstream `dependabot/npm_and_yarn/undici-8.13.1`, PR #171).
 - **Wire parity with agy 1.5.19:** The reported CLI version/build, tool declaration shape, request `labels`, and user-turn framing now match what the official CLI sends, so requests no longer read as a third-party wrapper:
   - tools are declared through the proto `parameters` field with upper-case types (`OBJECT`, `STRING`, …) for every model, the way agy declares them;
   - Pi's tool names go out under the names agy uses (`read`→`read_file`, `write`→`write_file`, `edit`→`edit_file`, `bash`→`run_command`) and are mapped back on the way in;
